@@ -1,0 +1,57 @@
+      setMessages(prev => [...prev, userMessage]);
+      setInputValue('');
+      setSending(true);
+
+      try {
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: [
+              ...messages.slice(-10), // Enviar últimas 10 mensagens como contexto
+              userMessage,
+            ],
+            userId: user?.id,
+            clientIds: selectedClients.length > 0 ? selectedClients : undefined,
+            caseIds: selectedCases.length > 0 ? selectedCases : undefined,
+            documentIds: selectedDocuments.length > 0 ? selectedDocuments : undefined,
+          }),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          // Remover a mensagem do usuário em caso de erro
+          setMessages(prev => prev.slice(0, -1));
+          
+          // Mensagem de erro mais específica
+          if (result.error?.includes('Unable to connect') || result.error?.includes('Connection refused')) {
+            toast.error('Erro de conexão com API Z.ai. A chave pode estar incorreta.');
+          } else if (result.status === 503) {
+            toast.error('Serviço Z.ai temporariamente indisponível. Tente novamente em alguns minutos.');
+          } else {
+            toast.error(result.error || 'Erro ao processar mensagem');
+          }
+          
+          setSending(false);
+          return;
+        }
+
+        const assistantMessage: ChatMessage = {
+          role: 'assistant',
+          content: result.message,
+          timestamp: new Date(),
+        };
+
+        setMessages(prev => [...prev, assistantMessage]);
+        toast.success('Mensagem enviada com sucesso!');
+      } catch (error: any) {
+        console.error('Chat error:', error);
+        toast.error(error.message || 'Erro ao enviar mensagem');
+        
+        // Remover mensagem do usuário em caso de erro
+        setMessages(prev => prev.slice(0, -1));
+      } finally {
+        setSending(false);
+      }
+    };

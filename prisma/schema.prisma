@@ -1,0 +1,167 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// JuriAI - Database Schema
+// Sistema de gestão para advogados com IA
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Usuários do sistema (advogados)
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  password      String
+  name          String
+  phone         String?
+  oabNumber     String?  // Número da OAB
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relações
+  clients       Client[]
+  cases         Case[]
+  documents     Document[]
+  meetings      Meeting[]
+  chatSessions  ChatSession[]
+  whatsappMessages WhatsAppMessage[]
+}
+
+// Clientes
+model Client {
+  id            String   @id @default(cuid())
+  userId        String
+  name          String
+  email         String?
+  phone         String
+  cpfCnpj       String?  // CPF ou CNPJ
+  address       String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relações
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cases         Case[]
+  meetings      Meeting[]
+  documents     Document[]
+}
+
+// Processos jurídicos (Casos)
+model Case {
+  id            String   @id @default(cuid())
+  userId        String
+  clientId      String
+  caseNumber    String   @unique // Número do processo
+  title         String
+  description   String?
+  type          String?  // Tipo de ação
+  status        String   @default("Em andamento") // Em andamento, Concluído, Suspenso, Arquivado
+  court         String?  // Tribunal/Fórum
+  value         Float?   // Valor da causa
+  startDate     DateTime @default(now())
+  endDate       DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relações
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  documents     Document[]
+  meetings      Meeting[]
+}
+
+// Documentos (contratos, petições, etc)
+model Document {
+  id            String   @id @default(cuid())
+  userId        String
+  clientId      String?
+  caseId        String?
+  title         String
+  type          String   // Contrato, Petição, Procuração, Sentença, etc
+  fileName      String
+  fileUrl       String
+  fileSize      Int
+  status        String   @default("Não analisado") // Não analisado, Analisado
+  analysisResult String?  // Resultado da análise em JSON
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relações
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client        Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  case          Case?    @relation(fields: [caseId], references: [id], onDelete: Cascade)
+}
+
+// Reuniões/Consultas
+model Meeting {
+  id            String   @id @default(cuid())
+  userId        String
+  clientId      String?
+  caseId        String?
+  title         String
+  description   String?
+  location      String?  // Presencial, Google Meet, etc
+  dateTime      DateTime
+  duration      Int?     // Duração em minutos
+  status        String   @default("Agendada") // Agendada, Confirmada, Concluída, Cancelada
+  googleCalendarEventId String?
+  notes         String?
+  transcript    String?  // Transcrição da reunião
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relações
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client        Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  case          Case?    @relation(fields: [caseId], references: [id], onDelete: Cascade)
+}
+
+// Sessões de Chat com IA
+model ChatSession {
+  id            String   @id @default(cuid())
+  userId        String
+  title         String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relações
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages      ChatMessage[]
+}
+
+// Mensagens do Chat com IA
+model ChatMessage {
+  id            String   @id @default(cuid())
+  sessionId     String
+  role          String   // user, assistant
+  content       String
+  context       String?  // Contexto RAG (quais documentos foram usados)
+  createdAt     DateTime @default(now())
+
+  // Relações
+  session       ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+// Mensagens do WhatsApp
+model WhatsAppMessage {
+  id            String   @id @default(cuid())
+  userId        String
+  messageFrom   String  // Número de telefone do cliente
+  messageTo     String  // Número do WhatsApp do advogado
+  direction     String  // incoming, outgoing
+  content       String
+  status        String  @default("recebido") // recebido, respondido, processando
+  processedByAI Boolean @default(false)
+  aiResponse    String?
+  createdAt     DateTime @default(now())
+
+  // Relações
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
