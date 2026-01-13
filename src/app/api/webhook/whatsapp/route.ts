@@ -50,6 +50,14 @@ export async function POST(request: NextRequest) {
             contains: phoneNumber.replace(/\D/g, ''), // Remove formatação
           },
         },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          cpfCnpj: true,
+          userId: true, // Importante: incluir userId para associação
+        },
       });
 
       // Usar a IA para gerar resposta
@@ -90,12 +98,15 @@ export async function POST(request: NextRequest) {
       const responseText = aiResponse.content;
 
       // Enviar resposta pelo WhatsApp (via EvolutionAPI)
-      if (instanceId && EVOLUTION_API_KEY) {
-        const whatsappResponse = await fetch(`${EVOLUTION_API_URL}/message/sendText/${instanceId}`, {
+      const evolutionApiKey = process.env.EVOLUTION_API_KEY;
+      const evolutionApiUrl = process.env.EVOLUTION_API_URL;
+
+      if (instanceId && evolutionApiKey) {
+        const whatsappResponse = await fetch(`${evolutionApiUrl}/message/sendText/${instanceId}`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'apikey': EVOLUTION_API_KEY,
+            'apikey': evolutionApiKey,
           },
           body: JSON.stringify({
             number: phoneNumber,
@@ -110,15 +121,32 @@ export async function POST(request: NextRequest) {
         console.log('WhatsApp response:', whatsappResult);
 
         // Salvar mensagem no banco
+        // Nota: Webhook não tem autenticação, então usamos o primeiro usuário disponível ou associamos ao cliente
+        let userId = 'default';
+
+        if (client && client.userId) {
+          userId = client.userId;
+        } else {
+          // Buscar primeiro usuário do sistema
+          const firstUser = await db.user.findFirst({
+            select: { id: true },
+            orderBy: { createdAt: 'asc' },
+          });
+          if (firstUser) {
+            userId = firstUser.id;
+          }
+        }
+
         await db.whatsAppMessage.create({
           data: {
-            phoneNumber,
-            message: text,
-            response: responseText,
-            clientId: client?.id || null,
-            instanceId,
+            userId,
+            messageFrom: phoneNumber,
+            messageTo: instanceId || phoneNumber,
             direction: 'incoming',
-            status: 'sent',
+            content: text,
+            status: 'respondido',
+            processedByAI: true,
+            aiResponse: responseText,
           },
         });
       }
